@@ -297,6 +297,13 @@ final class LearningStore {
     NotificationCenter.default.post(name: .iinaLearningSessionUpdated, object: updated)
   }
 
+  func removeEntry(id: UUID, fromPath videoPath: String) {
+    guard var session = cache[videoPath],
+          let index = session.entries.firstIndex(where: { $0.id == id }) else { return }
+    session.entries.remove(at: index)
+    save(session)
+  }
+
   func clear(path videoPath: String) {
     guard var session = cache[videoPath] else { return }
     session.entries.removeAll()

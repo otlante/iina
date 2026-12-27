@@ -216,10 +216,8 @@ final class LanguageLearningController: NSObject, LearningOverlayDelegate {
 
   func learningOverlayDidRequestRemoveEntry(_ overlay: LearningOverlayView) {
     guard let id = activeEntryID, let path = currentVideoPath else { return }
-    var session = LearningStore.shared.session(forPath: path, title: currentVideoTitle)
-    session.entries.removeAll { $0.id == id }
     activeEntryID = nil
-    LearningStore.shared.save(session)
+    LearningStore.shared.removeEntry(id: id, fromPath: path)
   }
 
   @objc private func sessionUpdated(_ notification: Notification) {

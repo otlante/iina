@@ -222,7 +222,11 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
 
     let width = max(320, visibleWidth - 48)
     for entry in sorted {
-      let card = LearningEntryCardView(entry: entry, contentWidth: width)
+      let id = entry.id
+      let path = session.videoPath
+      let card = LearningEntryCardView(entry: entry, contentWidth: width) {
+        LearningStore.shared.removeEntry(id: id, fromPath: path)
+      }
       card.translatesAutoresizingMaskIntoConstraints = false
       cardsStack.addArrangedSubview(card)
       card.widthAnchor.constraint(equalTo: cardsStack.widthAnchor).isActive = true
@@ -313,10 +317,12 @@ private final class FlippedClipView: NSClipView {
 // MARK: - Entry card
 
 private final class LearningEntryCardView: NSView {
+  private let onRemove: () -> Void
 
   override var wantsUpdateLayer: Bool { true }
 
-  init(entry: LearningEntry, contentWidth: CGFloat) {
+  init(entry: LearningEntry, contentWidth: CGFloat, onRemove: @escaping () -> Void) {
+    self.onRemove = onRemove
     super.init(frame: .zero)
     wantsLayer = true
     layer?.cornerRadius = 10
@@ -340,7 +346,22 @@ private final class LearningEntryCardView: NSView {
         .foregroundColor: NSColor.controlAccentColor
       ]))
     }
-    let headingLabel = makeLabel(attributed: heading, width: textWidth)
+    let removeLabel = "Удалить «\(entry.word)»"
+    let removeButton = NSButton(title: "Удалить", target: self, action: #selector(removeEntry))
+    if let icon = NSImage(systemSymbolName: "trash", accessibilityDescription: removeLabel) {
+      removeButton.image = icon
+      removeButton.imagePosition = .imageOnly
+    }
+    removeButton.bezelStyle = .inline
+    removeButton.toolTip = removeLabel
+    removeButton.setAccessibilityLabel(removeLabel)
+    removeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+    let headingLabel = makeLabel(attributed: heading, width: textWidth - removeButton.fittingSize.width - 12)
+    let header = NSStackView(views: [headingLabel, removeButton])
+    header.orientation = .horizontal
+    header.alignment = .top
+    header.spacing = 12
 
     let sentence = NSMutableAttributedString(string: entry.sentence, attributes: [
       .font: NSFont.systemFont(ofSize: 15),
@@ -353,7 +374,7 @@ private final class LearningEntryCardView: NSView {
       ], range: token.range)
     }
     let sentenceLabel = makeLabel(attributed: sentence, width: textWidth)
-    var views: [NSView] = [headingLabel, sentenceLabel]
+    var views: [NSView] = [header, sentenceLabel]
 
     if let contextTranslation = entry.contextTranslation, !contextTranslation.isEmpty {
       let attr = NSAttributedString(string: contextTranslation, attributes: [
@@ -383,15 +404,20 @@ private final class LearningEntryCardView: NSView {
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.spacing = 5
-    stack.setCustomSpacing(10, after: headingLabel)
+    stack.setCustomSpacing(10, after: header)
     stack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(stack)
     NSLayoutConstraint.activate([
       stack.topAnchor.constraint(equalTo: topAnchor, constant: 15),
       stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
       stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-      stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -15)
+      stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -15),
+      header.widthAnchor.constraint(equalTo: stack.widthAnchor)
     ])
+  }
+
+  @objc private func removeEntry() {
+    onRemove()
   }
 
   required init?(coder: NSCoder) {
