@@ -13,18 +13,19 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
 
   private let titleLabel = NSTextField(labelWithString: "Сохранённые слова")
   private let subtitleLabel = NSTextField(labelWithString: "")
+  private let countLabel = NSTextField(labelWithString: "")
   private let scrollView = NSScrollView()
   private let documentView = FlippedView()
   private let cardsStack = NSStackView()
   private let exportMarkdownButton = NSButton(title: "Экспорт в Markdown", target: nil, action: nil)
   private let exportJSONButton = NSButton(title: "Экспорт в JSON", target: nil, action: nil)
-  private let clearButton = NSButton(title: "Очистить", target: nil, action: nil)
+  private let clearButton = NSButton(title: "Очистить…", target: nil, action: nil)
 
   init() {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 640),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
-    window.title = "Сохранённые слова"
+    window.title = "Словарь видео"
     window.minSize = NSSize(width: 620, height: 380)
     window.setFrameAutosaveName("LearningSessionWindow")
     window.center()
@@ -46,17 +47,33 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
   private func setupUI() {
     guard let contentView = window?.contentView else { return }
 
-    titleLabel.font = .systemFont(ofSize: 20, weight: .bold)
+    titleLabel.font = .systemFont(ofSize: 24, weight: .semibold)
     titleLabel.lineBreakMode = .byTruncatingTail
+    titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     subtitleLabel.font = .systemFont(ofSize: 12, weight: .regular)
     subtitleLabel.textColor = .secondaryLabelColor
+    countLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+    countLabel.textColor = .secondaryLabelColor
+    countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-    let headerStack = NSStackView(views: [titleLabel, subtitleLabel])
+    let headerStack = NSStackView(views: [subtitleLabel, titleLabel])
     headerStack.orientation = .vertical
     headerStack.alignment = .leading
-    headerStack.spacing = 2
+    headerStack.spacing = 4
     headerStack.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(headerStack)
+    countLabel.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(countLabel)
+
+    let footer = NSVisualEffectView()
+    footer.material = .headerView
+    footer.blendingMode = .withinWindow
+    footer.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(footer)
+    let separator = NSBox()
+    separator.boxType = .separator
+    separator.translatesAutoresizingMaskIntoConstraints = false
+    footer.addSubview(separator)
 
     scrollView.translatesAutoresizingMaskIntoConstraints = false
     scrollView.contentView = FlippedClipView()
@@ -75,30 +92,38 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
 
     cardsStack.orientation = .vertical
     cardsStack.alignment = .leading
-    cardsStack.spacing = 10
+    cardsStack.spacing = 12
     cardsStack.translatesAutoresizingMaskIntoConstraints = false
     documentView.addSubview(cardsStack)
 
     NSLayoutConstraint.activate([
-      headerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
-      headerStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
-      headerStack.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -18),
+      headerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 22),
+      headerStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
+      headerStack.trailingAnchor.constraint(lessThanOrEqualTo: countLabel.leadingAnchor, constant: -16),
+      countLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
+      countLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
 
-      scrollView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 10),
+      scrollView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 14),
       scrollView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
       scrollView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
 
-      cardsStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 6),
-      cardsStack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 16),
-      cardsStack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -16),
-      cardsStack.bottomAnchor.constraint(lessThanOrEqualTo: documentView.bottomAnchor, constant: -12)
+      cardsStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 4),
+      cardsStack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 24),
+      cardsStack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -24),
+      footer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      footer.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      footer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      footer.topAnchor.constraint(equalTo: scrollView.bottomAnchor),
+      separator.topAnchor.constraint(equalTo: footer.topAnchor),
+      separator.leadingAnchor.constraint(equalTo: footer.leadingAnchor),
+      separator.trailingAnchor.constraint(equalTo: footer.trailingAnchor)
     ])
 
     [exportMarkdownButton, exportJSONButton, clearButton].forEach {
       $0.bezelStyle = .rounded
       $0.translatesAutoresizingMaskIntoConstraints = false
       $0.target = self
-      contentView.addSubview($0)
+      footer.addSubview($0)
     }
     exportMarkdownButton.action = #selector(exportMarkdown(_:))
     exportJSONButton.action = #selector(exportJSON(_:))
@@ -106,26 +131,26 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
     clearButton.contentTintColor = .systemRed
 
     NSLayoutConstraint.activate([
-      exportMarkdownButton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
-      exportMarkdownButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14),
+      exportMarkdownButton.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 24),
+      exportMarkdownButton.bottomAnchor.constraint(equalTo: footer.bottomAnchor, constant: -12),
       exportJSONButton.leadingAnchor.constraint(equalTo: exportMarkdownButton.trailingAnchor, constant: 8),
       exportJSONButton.centerYAnchor.constraint(equalTo: exportMarkdownButton.centerYAnchor),
-      clearButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -18),
+      clearButton.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -24),
       clearButton.centerYAnchor.constraint(equalTo: exportMarkdownButton.centerYAnchor),
-      exportMarkdownButton.topAnchor.constraint(greaterThanOrEqualTo: scrollView.bottomAnchor, constant: 10),
-      scrollView.bottomAnchor.constraint(equalTo: exportMarkdownButton.topAnchor, constant: -12)
+      exportMarkdownButton.topAnchor.constraint(equalTo: footer.topAnchor, constant: 12)
     ])
   }
 
   // MARK: - Data
 
   func show(forPath path: String) {
+    let resetScroll = currentPath != path
     currentPath = path
     showWindow(nil)
     window?.makeKeyAndOrderFront(nil)
     window?.layoutIfNeeded()
     scrollView.layoutSubtreeIfNeeded()
-    reloadUI()
+    reloadUI(resetScroll: resetScroll)
   }
 
   private func session() -> LearningSession? {
@@ -139,7 +164,8 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
     return LearningStore.shared.session(forPath: path, title: fallbackTitle)
   }
 
-  private func reloadUI() {
+  private func reloadUI(resetScroll: Bool = false) {
+    let previousOffset = resetScroll ? 0 : scrollView.contentView.bounds.minY
     cardsStack.arrangedSubviews.forEach { view in
       cardsStack.removeArrangedSubview(view)
       view.removeFromSuperview()
@@ -152,9 +178,9 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
     defer {
       window?.layoutIfNeeded()
       cardsStack.layoutSubtreeIfNeeded()
-      let neededHeight = cardsStack.fittingSize.height + 18
+      let neededHeight = cardsStack.fittingSize.height + 20
       documentView.frame = NSRect(x: 0, y: 0, width: visibleWidth, height: max(visibleHeight, neededHeight))
-      scrollView.contentView.scroll(to: NSPoint(x: 0, y: 0))
+      scrollView.contentView.scroll(to: NSPoint(x: 0, y: min(previousOffset, max(0, neededHeight - visibleHeight))))
       scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
@@ -165,17 +191,17 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
     }
 
     titleLabel.stringValue = session.videoTitle
+    titleLabel.toolTip = session.videoTitle
+    subtitleLabel.stringValue = "Сохранённые слова"
     let sorted = session.entries.sorted { $0.timestamp < $1.timestamp }
-    subtitleLabel.stringValue = sorted.isEmpty
-      ? "Слов пока нет"
-      : "Слов: \(sorted.count)  ·  \(session.videoPath)"
+    countLabel.stringValue = sorted.isEmpty ? "" : "Всего: \(sorted.count)"
 
     exportMarkdownButton.isEnabled = !sorted.isEmpty
     exportJSONButton.isEnabled = !sorted.isEmpty
     clearButton.isEnabled = !sorted.isEmpty
 
     if sorted.isEmpty {
-      let empty = NSTextField(wrappingLabelWithString: "Пока нет сохранённых слов.\n\nВключите «Режим изучения языка» в меню «Изучение языка», затем нажимайте на слова в субтитрах — они появятся здесь вместе с переводом и предложением-контекстом.")
+      let empty = NSTextField(wrappingLabelWithString: "Нажмите на слово в субтитрах в режиме изучения языка, чтобы сохранить его вместе с фразой.")
       empty.font = .systemFont(ofSize: 13)
       empty.textColor = .secondaryLabelColor
       empty.alignment = .center
@@ -186,7 +212,7 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
       NSLayoutConstraint.activate([
         empty.centerXAnchor.constraint(equalTo: container.centerXAnchor),
         empty.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-        empty.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+        empty.widthAnchor.constraint(equalToConstant: 350),
         container.heightAnchor.constraint(equalToConstant: 180),
         container.widthAnchor.constraint(equalTo: cardsStack.widthAnchor)
       ])
@@ -194,9 +220,9 @@ final class LearningSessionWindowController: NSWindowController, NSWindowDelegat
       return
     }
 
-    let width = max(320, visibleWidth - 32)
-    for (index, entry) in sorted.enumerated() {
-      let card = LearningEntryCardView(entry: entry, index: index + 1, contentWidth: width)
+    let width = max(320, visibleWidth - 48)
+    for entry in sorted {
+      let card = LearningEntryCardView(entry: entry, contentWidth: width)
       card.translatesAutoresizingMaskIntoConstraints = false
       cardsStack.addArrangedSubview(card)
       card.widthAnchor.constraint(equalTo: cardsStack.widthAnchor).isActive = true
@@ -290,16 +316,16 @@ private final class LearningEntryCardView: NSView {
 
   override var wantsUpdateLayer: Bool { true }
 
-  init(entry: LearningEntry, index: Int, contentWidth: CGFloat) {
+  init(entry: LearningEntry, contentWidth: CGFloat) {
     super.init(frame: .zero)
     wantsLayer = true
     layer?.cornerRadius = 10
 
-    let textWidth = max(200, contentWidth - 28)
+    let textWidth = max(200, contentWidth - 36)
 
     let heading = NSMutableAttributedString()
-    heading.append(NSAttributedString(string: "\(index). \(entry.word)", attributes: [
-      .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
+    heading.append(NSAttributedString(string: entry.word, attributes: [
+      .font: NSFont.systemFont(ofSize: 19, weight: .semibold),
       .foregroundColor: NSColor.labelColor
     ]))
     if let phonetic = entry.phonetic, !phonetic.isEmpty {
@@ -308,70 +334,63 @@ private final class LearningEntryCardView: NSView {
         .foregroundColor: NSColor.secondaryLabelColor
       ]))
     }
-    let translationText = (entry.translation?.isEmpty == false ? entry.translation! : "перевод не получен")
-    heading.append(NSAttributedString(string: "  —  \(translationText)", attributes: [
-      .font: NSFont.systemFont(ofSize: 15, weight: .medium),
-      .foregroundColor: NSColor.labelColor
-    ]))
+    if let translation = entry.translation, !translation.isEmpty {
+      heading.append(NSAttributedString(string: "    \(translation)", attributes: [
+        .font: NSFont.systemFont(ofSize: 15, weight: .medium),
+        .foregroundColor: NSColor.controlAccentColor
+      ]))
+    }
     let headingLabel = makeLabel(attributed: heading, width: textWidth)
 
-    var views: [NSView] = [headingLabel]
-
-    if let meaning = entry.contextualMeaning, !meaning.isEmpty {
-      let attr = NSMutableAttributedString(string: "В контексте: ", attributes: [
-        .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
-        .foregroundColor: NSColor.secondaryLabelColor
-      ])
-      attr.append(NSAttributedString(string: meaning, attributes: [
-        .font: NSFont.systemFont(ofSize: 13, weight: .regular),
-        .foregroundColor: NSColor.labelColor
-      ]))
-      views.append(makeLabel(attributed: attr, width: textWidth))
-    }
-
-    let sentenceAttr = NSMutableAttributedString(string: "Контекст: ", attributes: [
-      .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
-      .foregroundColor: NSColor.secondaryLabelColor
-    ])
-    sentenceAttr.append(NSAttributedString(string: entry.sentence, attributes: [
-      .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+    let sentence = NSMutableAttributedString(string: entry.sentence, attributes: [
+      .font: NSFont.systemFont(ofSize: 15),
       .foregroundColor: NSColor.labelColor
-    ]))
-    views.append(makeLabel(attributed: sentenceAttr, width: textWidth))
+    ])
+    for token in LearningOverlayView.tokenize(entry.sentence) where token.normalized == entry.normalizedWord {
+      sentence.addAttributes([
+        .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
+        .foregroundColor: NSColor.controlAccentColor
+      ], range: token.range)
+    }
+    let sentenceLabel = makeLabel(attributed: sentence, width: textWidth)
+    var views: [NSView] = [headingLabel, sentenceLabel]
 
     if let contextTranslation = entry.contextTranslation, !contextTranslation.isEmpty {
-      let attr = NSMutableAttributedString(string: "Перевод предложения: ", attributes: [
-        .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
+      let attr = NSAttributedString(string: contextTranslation, attributes: [
+        .font: NSFont.systemFont(ofSize: 14),
         .foregroundColor: NSColor.secondaryLabelColor
       ])
-      attr.append(NSAttributedString(string: contextTranslation, attributes: [
-        .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+      views.append(makeLabel(attributed: attr, width: textWidth))
+    }
+    if let meaning = entry.contextualMeaning, !meaning.isEmpty {
+      let attr = NSAttributedString(string: meaning, attributes: [
+        .font: NSFont.systemFont(ofSize: 13),
         .foregroundColor: NSColor.secondaryLabelColor
-      ]))
+      ])
       views.append(makeLabel(attributed: attr, width: textWidth))
     }
 
     let metaParts: [String] = [
       entry.formattedTimestamp,
-      entry.partOfSpeech,
-      entry.provider == "ai" ? "AI по API-ключу" : (entry.provider == "chatgpt" ? "ChatGPT" : (entry.provider == "free" ? "онлайн-переводчик" : nil))
+      entry.partOfSpeech
     ].compactMap { $0 }
     let metaLabel = NSTextField(labelWithString: metaParts.joined(separator: "  ·  "))
-    metaLabel.font = .systemFont(ofSize: 11)
-    metaLabel.textColor = .tertiaryLabelColor
+    metaLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+    metaLabel.textColor = .secondaryLabelColor
     views.append(metaLabel)
 
     let stack = NSStackView(views: views)
     stack.orientation = .vertical
     stack.alignment = .leading
-    stack.spacing = 4
+    stack.spacing = 5
+    stack.setCustomSpacing(10, after: headingLabel)
     stack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(stack)
     NSLayoutConstraint.activate([
-      stack.topAnchor.constraint(equalTo: topAnchor, constant: 11),
-      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-      stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-      stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -11)
+      stack.topAnchor.constraint(equalTo: topAnchor, constant: 15),
+      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+      stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+      stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -15)
     ])
   }
 
@@ -391,8 +410,8 @@ private final class LearningEntryCardView: NSView {
 
   override func updateLayer() {
     super.updateLayer()
-    layer?.cornerRadius = 10
-    layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.65).cgColor
+    layer?.cornerRadius = 12
+    layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
     layer?.borderWidth = 1
     layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.5).cgColor
   }

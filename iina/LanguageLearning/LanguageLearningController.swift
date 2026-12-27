@@ -20,6 +20,7 @@ final class LanguageLearningController: NSObject, LearningOverlayDelegate {
   private var currentVideoPath: String?
   private var currentVideoTitle: String = ""
   private var activeEntryID: UUID?
+  private var pendingTranslations = Set<UUID>()
 
   init(mainWindow: MainWindowController) {
     self.mainWindow = mainWindow
@@ -134,7 +135,8 @@ final class LanguageLearningController: NSObject, LearningOverlayDelegate {
   }
 
   private func updateCurrentVideo(_ url: URL) {
-    currentVideoPath = Self.videoKey(for: url)
+    let path = Self.videoKey(for: url)
+    currentVideoPath = path
     let fallbackTitle = url.lastPathComponent
     let mediaTitle = player.mpv?.getString(MPVProperty.mediaTitle)?.trimmingCharacters(in: .whitespacesAndNewlines)
     if let mediaTitle = mediaTitle, !mediaTitle.isEmpty, mediaTitle != fallbackTitle {
@@ -145,7 +147,7 @@ final class LanguageLearningController: NSObject, LearningOverlayDelegate {
     activeEntryID = nil
     overlay.hidePopup()
     if overlay.isLearningEnabled {
-      let session = LearningStore.shared.session(forPath: currentVideoPath!, title: currentVideoTitle)
+      let session = LearningStore.shared.session(forPath: path, title: currentVideoTitle)
       overlay.subtitleText = player.currentSubtitleText
       overlay.markedWords = session.markedWords
     } else {
@@ -187,7 +189,7 @@ final class LanguageLearningController: NSObject, LearningOverlayDelegate {
     let timestamp = player.mpv.getDouble(MPVProperty.timePos)
     var session = LearningStore.shared.session(forPath: path, title: currentVideoTitle)
 
-    if let existing = session.entries.first(where: { $0.normalizedWord == normalized && $0.sentence == sentence }) {
+    if let existing = session.entry(word: word, sentence: sentence) {
       activeEntryID = existing.id
       overlay.markedWords = session.markedWords
       if existing.hasTranslation {
@@ -253,17 +255,19 @@ final class LanguageLearningController: NSObject, LearningOverlayDelegate {
 
   private func requestTranslation(for entry: LearningEntry) {
     let id = entry.id
+    guard let path = currentVideoPath, pendingTranslations.insert(id).inserted else { return }
+    let title = currentVideoTitle
     let source = currentSourceLanguage()
     TranslationService.shared.translate(word: entry.word, sentence: entry.sentence, sourceLanguage: source) { [weak self] result in
-      guard let self = self, let path = self.currentVideoPath else { return }
-      var session = LearningStore.shared.session(forPath: path, title: self.currentVideoTitle)
+      self?.pendingTranslations.remove(id)
+      var session = LearningStore.shared.session(forPath: path, title: title)
       guard let index = session.entries.firstIndex(where: { $0.id == id }) else { return }
 
       switch result {
       case .success(let translation):
         let hasAnything = !(translation.translation ?? "").isEmpty || !(translation.contextTranslation ?? "").isEmpty || !(translation.contextualMeaning ?? "").isEmpty
         guard hasAnything else {
-          self.showFailure(for: entry, message: "Пустой ответ переводчика")
+          self?.showFailure(for: entry, message: "Пустой ответ переводчика")
           return
         }
         session.entries[index].translation = translation.translation ?? session.entries[index].translation
@@ -275,7 +279,7 @@ final class LanguageLearningController: NSObject, LearningOverlayDelegate {
         LearningStore.shared.save(session)
 
       case .failure(let error):
-        self.showFailure(for: entry, message: error.localizedDescription)
+        self?.showFailure(for: entry, message: error.localizedDescription)
       }
     }
   }

@@ -38,7 +38,8 @@ class KeychainAccess {
     if let _ = try? read(username: username, forService: serviceName, server: nil, port: nil) {
 
       // if password exists, try to update the password
-      var query: [String: Any] = [kSecAttrService as String: serviceName.rawValue]
+      var query: [String: Any] = [kSecAttrService as String: serviceName.rawValue,
+                                  kSecAttrAccount as String: username]
       if let server { query[kSecAttrServer as String] = server }
       if let port { query[kSecAttrPort as String] = port }
       query[kSecClass as String] = server == nil && port == nil ? kSecClassGenericPassword : kSecClassInternetPassword
@@ -56,7 +57,7 @@ class KeychainAccess {
       var query: [String: Any] = [kSecAttrService as String: serviceName.rawValue,
                                   kSecAttrLabel as String: serviceName.rawValue,
                                   kSecAttrAccount as String: username,
-                                  kSecValueData as String: password]
+                                  kSecValueData as String: Data(password.utf8)]
       if let server { query[kSecAttrServer as String] = server }
       if let port { query[kSecAttrPort as String] = port }
       query[kSecClass as String] = server == nil && port == nil ? kSecClassGenericPassword : kSecClassInternetPassword
@@ -67,6 +68,17 @@ class KeychainAccess {
     // check result
     guard status != errSecItemNotFound else { throw KeychainError.noResult }
     guard status == errSecSuccess else {
+      let message = (SecCopyErrorMessageString(status, nil) as String?) ?? ""
+      throw KeychainError.unhandledError(message: message)
+    }
+  }
+
+  static func delete(username: String, forService serviceName: ServiceName) throws {
+    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: serviceName.rawValue,
+                                kSecAttrAccount as String: username]
+    let status = SecItemDelete(query as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
       let message = (SecCopyErrorMessageString(status, nil) as String?) ?? ""
       throw KeychainError.unhandledError(message: message)
     }

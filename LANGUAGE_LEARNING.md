@@ -11,7 +11,7 @@ This fork adds an interactive language-learning layer on top of IINA's subtitles
   - natural translation of the whole subtitle line;
   - original sentence and timestamp.
 - **Saved words per video** — every clicked word is saved with its sentence context and translations, and all saved words are highlighted in later subtitles.
-- **Saved words window** — «Изучение языка → Сохранённые слова…»: list of words with context, translations and source provider.
+- **Saved words window** — «Изучение языка → Сохранённые слова…»: review each selected word in its original phrase, with the translation underneath.
 - **Export** — Markdown and JSON (`Экспортировать в Markdown…` / `Экспортировать в JSON…`), from the menu or the saved words window.
 - **Clear** saved words for the current video.
 
@@ -20,7 +20,7 @@ This fork adds an interactive language-learning layer on top of IINA's subtitles
 Choose in «Изучение языка → Настройки перевода…»:
 
 1. **Free online translator (no key)** — Google Translate (word + sentence) and dictionaryapi.dev (English phonetics / part of speech). No context-aware explanation.
-2. **AI via API key** — any OpenAI-compatible Chat Completions API: OpenAI, OpenRouter, local Ollama (`http://localhost:11434/v1`), etc. Base URL, model and API key are configurable in the settings window.
+2. **AI via API key** — any OpenAI-compatible Chat Completions API: OpenAI, OpenRouter, local Ollama (`http://localhost:11434/v1`), etc. Set the base URL, model and API key in the settings window. IINA stores the key in macOS Keychain.
 3. **AI via ChatGPT account** — official **Sign in with ChatGPT** flow for open-source apps ([OpenAI docs](https://developers.openai.com/siwc/token-sharing-open-source)):
    - button «Войти через ChatGPT» opens the system browser;
    - OAuth 2.0 + PKCE, dynamic client registration (`dynamic_agent_client`, issued `oaiapp_…` client ID, stable host ID `urn:uuid:…`), ID token verified against OpenAI JWKS;
@@ -40,7 +40,7 @@ Choose in «Изучение языка → Настройки перевода�
 
 New top-level menu **«Изучение языка»**:
 
-- «Режим изучения языка» — toggle interactive subtitles for the current window;
+- «Режим изучения языка» — toggle interactive subtitles for the current window. Turning it off restores the previous visibility of IINA's regular subtitles.
 - «Сохранённые слова…» — saved words window for the current video;
 - «Экспортировать в Markdown…», «Экспортировать в JSON…»;
 - «Настройки перевода…»;
@@ -68,4 +68,19 @@ Implementation lives in `iina/LanguageLearning/`:
 - `LearningSessionWindowController.swift` — saved words window;
 - `LearningSettingsWindowController.swift` — settings window.
 
-The source uses `/usr/bin/curl` for Google Translate / API / ChatGPT requests to avoid App Transport Security restrictions and to support local HTTP AI servers (e.g. Ollama).
+The app sends the selected word and its subtitle cue to the chosen translation provider. It passes request data and credentials to `/usr/bin/curl` over standard input. Custom AI endpoints on remote hosts require HTTPS.
+
+## Dolby Vision Profile 5 on Apple silicon
+
+The local build can package mpv's GPU Next render API with libplacebo 7.387. The known working renderer is mpv `v0.42.0-312-g5338090df` built with Homebrew on macOS, with FFmpeg 9.1. Download IINA's arm64 dependencies, then build and package the renderer:
+
+```bash
+xcodebuild -project iina.xcodeproj -scheme iina -configuration Release -arch arm64 \
+  -derivedDataPath build CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_ENTITLEMENTS="" build
+bash other/bundle_dolby_vision_renderer.sh \
+  build/Build/Products/Release/IINA.app \
+  /opt/homebrew/opt/mpv/lib/libmpv.2.dylib
+```
+
+The script packages the renderer into the app and applies a local ad hoc signature. Sparkle is disabled in this build so future upstream updates cannot replace the renderer or the learning mode. Rebuild the fork and run the packaging script again to update it.

@@ -215,7 +215,16 @@ final class LearningSettingsWindowController: NSWindowController {
     updateFieldState()
   }
 
-  private func storePreferences() {
+  private func storePreferences() -> Bool {
+    if selectedEngine() == "ai" {
+      do {
+        try LearningPreferences.saveAPIKey(apiKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+      } catch {
+        statusLabel.textColor = .systemRed
+        statusLabel.stringValue = "Не удалось сохранить API-ключ в Связке ключей macOS."
+        return false
+      }
+    }
     LearningPreferences.targetLanguage = {
       let value = targetField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
       return value.isEmpty ? "Russian" : value
@@ -229,11 +238,11 @@ final class LearningSettingsWindowController: NSWindowController {
       let value = modelField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
       return value.isEmpty ? "gpt-4o-mini" : value
     }()
-    LearningPreferences.apiKey = apiKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     LearningPreferences.chatGPTModel = {
       let value = chatGPTModelField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
       return value.isEmpty ? "gpt-6.2-sol" : value
     }()
+    return true
   }
 
   @objc private func engineChanged(_ sender: Any?) {
@@ -245,12 +254,12 @@ final class LearningSettingsWindowController: NSWindowController {
   }
 
   @objc private func saveAndClose(_ sender: Any?) {
-    storePreferences()
+    guard storePreferences() else { return }
     window?.close()
   }
 
   @objc private func signInWithChatGPT(_ sender: Any?) {
-    storePreferences()
+    guard storePreferences() else { return }
     isWaitingForLogin = true
     refreshAccountUI()
     statusLabel.textColor = .secondaryLabelColor
@@ -281,7 +290,7 @@ final class LearningSettingsWindowController: NSWindowController {
   }
 
   @objc private func testTranslation(_ sender: Any?) {
-    storePreferences()
+    guard storePreferences() else { return }
     statusLabel.textColor = .secondaryLabelColor
     statusLabel.stringValue = "Перевод…"
     testButton.isEnabled = false

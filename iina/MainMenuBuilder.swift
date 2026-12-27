@@ -41,9 +41,11 @@ struct MainMenuBuilder {
       item("iina.about_iina",
            #selector(AppDelegate.showAboutWindow(_:)),
            target: appDelegate)
-      item("iina.check_for_updates",
-           #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
-           target: appDelegate.updaterController)
+      if !appDelegate.usesLocalDolbyVisionRenderer {
+        item("iina.check_for_updates",
+             #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+             target: appDelegate.updaterController)
+      }
       separator()
       item("iina.preferences",
            #selector(AppDelegate.showPreferences(_:)),

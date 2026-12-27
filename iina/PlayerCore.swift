@@ -2094,7 +2094,7 @@ class PlayerCore: NSObject {
   func fileStarted(path: String) {
     guard info.state.active else { return }
     log("File started")
-    currentSubtitleText = ""
+    subTextChanged("")
 
     Task { @MainActor in
       mainWindow.liveText.clearAnalysis()

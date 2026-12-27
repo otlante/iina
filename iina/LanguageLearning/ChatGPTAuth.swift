@@ -75,7 +75,8 @@ final class ChatGPTAuthManager {
     let dir = support
       .appendingPathComponent("com.colliderli.iina", isDirectory: true)
       .appendingPathComponent("LanguageLearning", isDirectory: true)
-    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                             attributes: [.posixPermissions: 0o700])
     authFileURL = dir.appendingPathComponent("chatgpt_auth.json")
     load()
   }
@@ -148,6 +149,8 @@ final class ChatGPTAuthManager {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     encoder.dateEncodingStrategy = .iso8601
     do {
+      try FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                            ofItemAtPath: authFileURL.deletingLastPathComponent().path)
       let data = try encoder.encode(value)
       try data.write(to: authFileURL, options: .atomic)
       try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: authFileURL.path)
@@ -189,7 +192,7 @@ final class ChatGPTAuthManager {
 
   /// Validates an ID token according to the SIWC OSS flow: RS256 signature via the published JWKS,
   /// issuer, audience (issued client ID), expiration and (for authorization-code exchange) nonce.
-  private func validateIDToken(_ idToken: String, expectedClientID: String, expectedNonce: String?) -> (valid: Bool, error: String?, email: String?, subject: String?) {
+  private static func validateIDToken(_ idToken: String, expectedClientID: String, expectedNonce: String?) -> (valid: Bool, error: String?, email: String?, subject: String?) {
     let parts = idToken.split(separator: ".")
     guard parts.count == 3 else { return (false, "некорректный формат ID token", nil, nil) }
     guard let header = ChatGPTAuthManager.jwtHeader(idToken),
@@ -241,9 +244,8 @@ final class ChatGPTAuthManager {
       return (false, "не удалось проверить подпись ID token", nil, nil)
     }
     let signedData = Data("\(parts[0]).\(parts[1])".utf8)
-    var error: Unmanaged<CFError>?
     let verified = SecKeyVerifySignature(publicKey, .rsaSignatureMessagePKCS1v15SHA256,
-                                         signedData as CFData, signature as CFData, &error)
+                                         signedData as CFData, signature as CFData, nil)
     guard verified else { return (false, "подпись ID token недействительна", nil, nil) }
 
     let email = payload["email"] as? String
@@ -323,10 +325,15 @@ final class ChatGPTAuthManager {
     CurlHTTP.request(url: ChatGPTAuthManager.tokenEndpoint, method: "POST",
                      headers: ["Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"],
                      body: body.data(using: .utf8), timeout: 30) { [weak self] status, data in
+      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+      let newIDToken = json?["id_token"] as? String
+      let validation = newIDToken.map {
+        Self.validateIDToken($0, expectedClientID: current.clientID, expectedNonce: nil)
+      }
       DispatchQueue.main.async {
-        guard let self = self else { return }
+        guard let self = self, self.auth?.accessToken == current.accessToken else { return }
         guard (200..<300).contains(status),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let json,
               let accessToken = json["access_token"] as? String, !accessToken.isEmpty else {
           var code = ""
           var description = "HTTP \(status)"
@@ -346,12 +353,10 @@ final class ChatGPTAuthManager {
           }
           return
         }
-        let newIDToken = json["id_token"] as? String
         var email = current.email
         var subject = current.subject
-        if let idToken = newIDToken {
-          let validation = self.validateIDToken(idToken, expectedClientID: current.clientID, expectedNonce: nil)
-          if !validation.valid {
+        if let validation {
+          if !validation.valid || (current.subject != nil && validation.subject != current.subject) {
             self.finishRefresh(.failure(TranslationError.invalidResponse("Не удалось проверить обновлённый ID token: \(validation.error ?? "ошибка")")))
             return
           }
@@ -387,9 +392,15 @@ final class ChatGPTAuthManager {
   // MARK: - Sign out
 
   func signOut(completion: ((Bool) -> Void)? = nil) {
-    guard let current = auth, let refreshToken = current.refreshToken, !refreshToken.isEmpty else {
-      saveUserDefaultsOnly(clientID: auth?.clientID ?? savedClientID, email: auth?.email ?? savedEmail)
-      save(nil)
+    let current = auth
+    save(nil)
+    if loginAttemptID != nil {
+      finishBrowserLogin(.failure(TranslationError.network("Вход отменён")))
+    }
+    if isRefreshing {
+      finishRefresh(.failure(TranslationError.network("Выполнен выход из аккаунта ChatGPT")))
+    }
+    guard let current, let refreshToken = current.refreshToken, !refreshToken.isEmpty else {
       completion?(true)
       return
     }
@@ -400,11 +411,8 @@ final class ChatGPTAuthManager {
     ])
     CurlHTTP.request(url: ChatGPTAuthManager.revokeEndpoint, method: "POST",
                      headers: ["Content-Type": "application/x-www-form-urlencoded"],
-                     body: body.data(using: .utf8), timeout: 20) { [weak self] status, _ in
+                     body: body.data(using: .utf8), timeout: 20) { status, _ in
       DispatchQueue.main.async {
-        guard let self = self else { return }
-        self.saveUserDefaultsOnly(clientID: current.clientID, email: current.email)
-        self.save(nil)
         completion?((200..<300).contains(status))
       }
     }
@@ -421,16 +429,20 @@ final class ChatGPTAuthManager {
     if loginCompletion != nil {
       finishBrowserLogin(.failure(TranslationError.network("Предыдущая попытка входа отменена")))
     }
+    guard let state = Self.randomURLSafeString(byteCount: 32),
+          let nonce = Self.randomURLSafeString(byteCount: 32),
+          let verifier = Self.randomURLSafeString(byteCount: 48) else {
+      completion(.failure(TranslationError.network("Не удалось подготовить безопасный вход")))
+      return
+    }
     let attemptID = UUID()
     loginAttemptID = attemptID
     loginCompletion = completion
-    pendingState = ChatGPTAuthManager.randomURLSafeString(byteCount: 32)
-    pendingNonce = ChatGPTAuthManager.randomURLSafeString(byteCount: 32)
-    pendingVerifier = ChatGPTAuthManager.randomURLSafeString(byteCount: 48)
+    pendingState = state
+    pendingNonce = nonce
+    pendingVerifier = verifier
     pendingRedirectURI = nil
     pendingIssuedClientID = savedClientID
-
-    startListener(ports: ChatGPTAuthManager.preferredCallbackPorts, index: 0, attemptID: attemptID)
 
     let timeout = DispatchWorkItem { [weak self] in
       guard let self = self, self.loginAttemptID == attemptID else { return }
@@ -438,10 +450,15 @@ final class ChatGPTAuthManager {
     }
     loginTimeout = timeout
     DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: timeout)
+    startListener(ports: ChatGPTAuthManager.preferredCallbackPorts, index: 0, attemptID: attemptID)
   }
 
   private func startListener(ports: [UInt16], index: Int, attemptID: UUID) {
     guard loginAttemptID == attemptID else { return }
+    guard index <= ports.count else {
+      finishBrowserLogin(.failure(TranslationError.network("Не удалось открыть локальный порт для входа")))
+      return
+    }
     let port: NWEndpoint.Port
     if index < ports.count, let preferred = NWEndpoint.Port(rawValue: ports[index]) {
       port = preferred
@@ -450,7 +467,9 @@ final class ChatGPTAuthManager {
     }
     let listener: NWListener
     do {
-      listener = try NWListener(using: .tcp, on: port)
+      let parameters = NWParameters.tcp
+      parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+      listener = try NWListener(using: parameters)
     } catch {
       startListener(ports: ports, index: index + 1, attemptID: attemptID)
       return
@@ -463,8 +482,8 @@ final class ChatGPTAuthManager {
       }
       self.handleCallbackConnection(connection, attemptID: attemptID)
     }
-    listener.stateUpdateHandler = { [weak self] state in
-      guard let self = self, self.loginAttemptID == attemptID else { return }
+    listener.stateUpdateHandler = { [weak self, weak listener] state in
+      guard let self, let listener, self.loginAttemptID == attemptID else { return }
       switch state {
       case .ready:
         let boundPort = listener.port?.rawValue ?? port.rawValue
@@ -528,25 +547,38 @@ final class ChatGPTAuthManager {
 
   private func handleCallbackConnection(_ connection: NWConnection, attemptID: UUID) {
     connection.start(queue: .main)
-    connection.receive(minimumIncompleteLength: 1, maximumLength: 32 * 1024) { [weak self] data, _, _, _ in
+    DispatchQueue.main.asyncAfter(deadline: .now() + 10) { connection.cancel() }
+    readCallbackRequest(connection, attemptID: attemptID, received: Data())
+  }
+
+  private func readCallbackRequest(_ connection: NWConnection, attemptID: UUID, received: Data) {
+    let limit = 32 * 1024
+    connection.receive(minimumIncompleteLength: 1, maximumLength: limit - received.count) { [weak self] data, _, complete, error in
       guard let self = self, self.loginAttemptID == attemptID else {
         connection.cancel()
         return
       }
-      guard let data = data, let request = String(data: data, encoding: .utf8) else {
+      guard error == nil, let data else {
         connection.cancel()
         return
       }
+      let requestData = received + data
+      guard requestData.range(of: Data("\r\n\r\n".utf8)) != nil else {
+        if !complete && requestData.count < limit {
+          self.readCallbackRequest(connection, attemptID: attemptID, received: requestData)
+        } else {
+          connection.cancel()
+        }
+        return
+      }
+      let request = String(decoding: requestData, as: UTF8.self)
       let firstLine = request.components(separatedBy: "\r\n").first ?? ""
       let parts = firstLine.split(separator: " ")
       let path = parts.count >= 2 ? String(parts[1]) : ""
-      guard path.hasPrefix(ChatGPTAuthManager.callbackPath) else {
+      guard parts.first == "GET",
+            let components = URLComponents(string: "http://127.0.0.1" + path),
+            components.path == ChatGPTAuthManager.callbackPath else {
         self.sendHTTPResponse(connection, status: "404 Not Found", body: self.callbackHTML(message: "Not found"))
-        return
-      }
-      guard let components = URLComponents(string: "http://127.0.0.1" + path) else {
-        self.sendHTTPResponse(connection, status: "400 Bad Request", body: self.callbackHTML(message: "Некорректный запрос"))
-        self.finishBrowserLogin(.failure(TranslationError.invalidResponse("Некорректный ответ входа")))
         return
       }
       var items: [String: String] = [:]
@@ -554,13 +586,13 @@ final class ChatGPTAuthManager {
         if let value = item.value { items[item.name] = value }
       }
       guard let returnedState = items["state"], returnedState == self.pendingState else {
-        self.sendHTTPResponse(connection, status: "200 OK", body: self.callbackHTML(message: "Ошибка проверки состояния входа. Попробуйте ещё раз из IINA."))
-        self.finishBrowserLogin(.failure(TranslationError.invalidResponse("Проверка state не пройдена")))
+        self.sendHTTPResponse(connection, status: "400 Bad Request", body: self.callbackHTML(message: "Запрос не соответствует попытке входа в IINA."))
         return
       }
+      self.pendingState = nil
       if let error = items["error"], !error.isEmpty {
         let description = items["error_description"] ?? error
-        self.sendHTTPResponse(connection, status: "200 OK", body: self.callbackHTML(message: "Вход не выполнен: \(description)"))
+        self.sendHTTPResponse(connection, status: "200 OK", body: self.callbackHTML(message: "Вход не выполнен. Подробности доступны в IINA."))
         self.finishBrowserLogin(.failure(TranslationError.network("Вход отклонён: \(description)")))
         return
       }
@@ -589,14 +621,14 @@ final class ChatGPTAuthManager {
         issuedClientID = newClientID
       }
 
-      self.sendHTTPResponse(connection, status: "200 OK", body: self.callbackHTML(message: "Вход выполнен. Можете закрыть эту вкладку и вернуться в IINA."))
-      self.exchangeCodeForTokens(code: code, issuedClientID: issuedClientID)
+      self.sendHTTPResponse(connection, status: "200 OK", body: self.callbackHTML(message: "Запрос получен. Вернитесь в IINA, чтобы проверить результат входа."))
+      self.exchangeCodeForTokens(code: code, issuedClientID: issuedClientID, attemptID: attemptID)
     }
   }
 
   private func sendHTTPResponse(_ connection: NWConnection, status: String, body: String) {
     let bodyData = Data(body.utf8)
-    let header = "HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(bodyData.count)\r\nConnection: close\r\n\r\n"
+    let header = "HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(bodyData.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
     var response = Data(header.utf8)
     response.append(bodyData)
     connection.send(content: response, completion: .contentProcessed { _ in
@@ -612,7 +644,7 @@ final class ChatGPTAuthManager {
     """
   }
 
-  private func exchangeCodeForTokens(code: String, issuedClientID: String) {
+  private func exchangeCodeForTokens(code: String, issuedClientID: String, attemptID: UUID) {
     guard let verifier = pendingVerifier, let redirectURI = pendingRedirectURI, let nonce = pendingNonce else {
       finishBrowserLogin(.failure(TranslationError.invalidResponse("Данные входа потеряны, попробуйте снова")))
       return
@@ -628,10 +660,15 @@ final class ChatGPTAuthManager {
     CurlHTTP.request(url: ChatGPTAuthManager.tokenEndpoint, method: "POST",
                      headers: ["Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"],
                      body: body.data(using: .utf8), timeout: 30) { [weak self] status, data in
+      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+      let idToken = json?["id_token"] as? String
+      let validation = idToken.map {
+        Self.validateIDToken($0, expectedClientID: issuedClientID, expectedNonce: nonce)
+      }
       DispatchQueue.main.async {
-        guard let self = self else { return }
+        guard let self, self.loginAttemptID == attemptID else { return }
         guard (200..<300).contains(status),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let json,
               let accessToken = json["access_token"] as? String, !accessToken.isEmpty else {
           var message = "HTTP \(status)"
           if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -642,11 +679,10 @@ final class ChatGPTAuthManager {
           self.finishBrowserLogin(.failure(TranslationError.network("Не удалось получить токены ChatGPT: \(message)")))
           return
         }
-        guard let idToken = json["id_token"] as? String, !idToken.isEmpty else {
+        guard let idToken, let validation else {
           self.finishBrowserLogin(.failure(TranslationError.invalidResponse("Сервер не вернул ID token")))
           return
         }
-        let validation = self.validateIDToken(idToken, expectedClientID: issuedClientID, expectedNonce: nonce)
         guard validation.valid else {
           self.finishBrowserLogin(.failure(TranslationError.invalidResponse("Проверка ID token не пройдена: \(validation.error ?? "ошибка")")))
           return
@@ -664,6 +700,9 @@ final class ChatGPTAuthManager {
                                      subject: validation.subject,
                                      savedAt: Date(),
                                      expiresAt: Date().addingTimeInterval(expiresIn))
+        if self.isRefreshing {
+          self.finishRefresh(.failure(TranslationError.network("Сессия ChatGPT обновлена. Повторите перевод.")))
+        }
         self.save(record)
         if !scopes.contains(ChatGPTAuthManager.planScope) {
           self.finishBrowserLogin(.failure(TranslationError.invalidConfiguration("Вход выполнен, но доступ к использованию тарифа ChatGPT не предоставлен. Повторите вход и разрешите использование тарифа.")))
@@ -707,9 +746,9 @@ final class ChatGPTAuthManager {
     }.joined(separator: "&")
   }
 
-  private static func randomURLSafeString(byteCount: Int) -> String {
+  private static func randomURLSafeString(byteCount: Int) -> String? {
     var bytes = [UInt8](repeating: 0, count: byteCount)
-    _ = SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes)
+    guard SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes) == errSecSuccess else { return nil }
     return Data(bytes).base64EncodedString()
       .replacingOccurrences(of: "+", with: "-")
       .replacingOccurrences(of: "/", with: "_")

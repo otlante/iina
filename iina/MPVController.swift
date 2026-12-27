@@ -1383,8 +1383,8 @@ class MPVController: NSObject {
       }
 
     case MPVProperty.subText:
-      guard let data = property.data else { break }
-      let text = String(cString: data.assumingMemoryBound(to: UnsafePointer<CChar>.self).pointee)
+      let value = property.data?.assumingMemoryBound(to: UnsafePointer<CChar>?.self).pointee
+      let text = value.map { String(cString: $0) } ?? ""
       DispatchQueue.main.async { self.player.subTextChanged(text) }
 
     case MPVOption.Subtitles.subVisibility:

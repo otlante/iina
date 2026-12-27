@@ -298,7 +298,7 @@ final class LearningOverlayView: NSView {
   // MARK: - Popup
 
   func showPopup(content: LookupPopupContent) {
-    let width = min(LearningPreferences.popupWidth, max(280, bounds.width - 24))
+    let width = min(LearningPreferences.popupWidth, bounds.width - 16)
     let popupView: LookupPopupView
     if let existing = popup {
       popupView = existing
@@ -529,12 +529,7 @@ final class LookupPopupView: NSView {
     // Footer: saved status + remove button
     y += 4
     let footerHeight: CGFloat = 22
-    let statusText: String
-    if content.state.isLoading {
-      statusText = "Сохранено · \(LearningTime.format(content.timestamp))"
-    } else {
-      statusText = "Сохранено · \(LearningTime.format(content.timestamp))"
-    }
+    let statusText = "Сохранено · \(LearningTime.format(content.timestamp))"
     let statusAttr = attributed(statusText, font: .systemFont(ofSize: 11, weight: .regular), color: color(0.52))
     let statusHeight = height(for: statusAttr, width: innerWidth)
     textElements.append((statusAttr, NSRect(x: padding, y: y + (footerHeight - statusHeight) / 2,
@@ -547,7 +542,6 @@ final class LookupPopupView: NSView {
       let buttonWidth = min(innerWidth, titleWidth + 22)
       removeRect = NSRect(x: width - padding - buttonWidth, y: y, width: buttonWidth, height: footerHeight)
       removeTitle = attributed("Удалить", font: .systemFont(ofSize: 12, weight: .medium), color: color(0.95), alignment: .center)
-      _ = titleAttr
     }
 
     computedHeight = y + footerHeight + padding - 2
@@ -600,12 +594,5 @@ final class LookupPopupView: NSView {
       onRemove?()
       return
     }
-  }
-}
-
-private extension LookupPopupState {
-  var isLoading: Bool {
-    if case .loading = self { return true }
-    return false
   }
 }

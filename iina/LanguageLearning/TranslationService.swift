@@ -34,44 +34,51 @@ enum TranslationError: LocalizedError {
 
 /// Small HTTP client backed by `/usr/bin/curl`.
 ///
-/// App Transport Security in a bundled app makes Google respond with HTTP 429 and can block
-/// cleartext requests to local AI servers (e.g. Ollama), while `/usr/bin/curl` is not affected.
+/// Keeps the same network behavior for the free provider and loopback AI servers.
 enum CurlHTTP {
+  private static func quoted(_ value: String) -> String {
+    let escaped = value.replacingOccurrences(of: "\\", with: "\\\\")
+      .replacingOccurrences(of: "\"", with: "\\\"")
+      .replacingOccurrences(of: "\r", with: "\\r")
+      .replacingOccurrences(of: "\n", with: "\\n")
+      .replacingOccurrences(of: "\t", with: "\\t")
+    return "\"\(escaped)\""
+  }
+
   static func request(url: String, method: String = "GET", headers: [String: String] = [:],
                       body: Data? = nil, timeout: Int = 30,
                       completion: @escaping (_ status: Int, _ data: Data) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
       let process = Process()
       process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-      var arguments = ["-sS", "--max-time", "\(timeout)", "-X", method, "-w", "\n%{http_code}"]
+      // Secrets and subtitle text belong on stdin, never in the process argument list.
+      process.arguments = ["--disable", "--silent", "--max-time", "\(timeout)",
+                           "--proto", "=https,http", "--write-out", "\n%{http_code}", "--config", "-"]
+      var config = ["url = \(quoted(url))", "request = \(quoted(method))"]
       for (key, value) in headers {
-        arguments += ["-H", "\(key): \(value)"]
+        guard !value.contains(where: \.isNewline) else {
+          completion(0, Data())
+          return
+        }
+        config.append("header = \(quoted("\(key): \(value)"))")
       }
-      if body != nil {
-        arguments += ["--data-binary", "@-"]
+      if let body {
+        config.append("data-binary = \(quoted(String(decoding: body, as: UTF8.self)))")
       }
-      arguments.append(url)
-      process.arguments = arguments
 
+      let inputPipe = Pipe()
       let outputPipe = Pipe()
+      process.standardInput = inputPipe
       process.standardOutput = outputPipe
       process.standardError = FileHandle.nullDevice
-      var inputPipe: Pipe?
-      if body != nil {
-        let pipe = Pipe()
-        process.standardInput = pipe
-        inputPipe = pipe
-      }
       do {
         try process.run()
       } catch {
         completion(0, Data())
         return
       }
-      if let body = body, let inputPipe = inputPipe {
-        inputPipe.fileHandleForWriting.write(body)
-        try? inputPipe.fileHandleForWriting.close()
-      }
+      try? inputPipe.fileHandleForWriting.write(contentsOf: Data((config.joined(separator: "\n") + "\n").utf8))
+      try? inputPipe.fileHandleForWriting.close()
       let data = outputPipe.fileHandleForReading.readDataToEndOfFile()
       process.waitUntilExit()
       guard process.terminationStatus == 0,
@@ -322,12 +329,18 @@ final class TranslationService {
       .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     let key = LearningPreferences.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
     let model = LearningPreferences.model.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !base.isEmpty, let url = URL(string: base + "/chat/completions") else {
+    guard let components = URLComponents(string: base), let host = components.host?.lowercased(),
+          !host.isEmpty, components.user == nil, components.password == nil,
+          components.query == nil, components.fragment == nil,
+          let url = URL(string: base + "/chat/completions") else {
       completion(.failure(TranslationError.invalidConfiguration("Укажите корректный API Base URL в настройках перевода")))
       return
     }
-    let lowerBase = base.lowercased()
-    let isLocalEndpoint = lowerBase.contains("localhost") || lowerBase.contains("127.0.0.1") || lowerBase.contains("0.0.0.0")
+    let isLocalEndpoint = ["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"].contains(host)
+    guard components.scheme?.lowercased() == "https" || (isLocalEndpoint && components.scheme?.lowercased() == "http") else {
+      completion(.failure(TranslationError.invalidConfiguration("Для удалённого API укажите HTTPS-адрес")))
+      return
+    }
     guard !key.isEmpty || isLocalEndpoint else {
       completion(.failure(TranslationError.invalidConfiguration("Укажите API-ключ в настройках перевода")))
       return
@@ -524,8 +537,8 @@ final class TranslationService {
         break
       }
     }
-    let text = !deltas.isEmpty ? deltas : completedText
-    return (text, errorMessage)
+    if let errorMessage { return (nil, errorMessage) }
+    return (completedText ?? (deltas.isEmpty ? nil : deltas), nil)
   }
 
   // MARK: - Helpers
@@ -546,7 +559,7 @@ final class TranslationService {
         text = String(text[..<closing.lowerBound])
       }
     }
-    if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}") {
+    if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end {
       text = String(text[start...end])
     }
     guard let data = text.data(using: .utf8) else { return nil }

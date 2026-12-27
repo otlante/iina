@@ -16,8 +16,9 @@ enum LearningPreferences {
   private static let apiBaseURLKey = "ll.apiBaseURL"
   private static let modelKey = "ll.model"
   private static let apiKeyKey = "ll.apiKey"
+  private static let apiKeyService = KeychainAccess.ServiceName("IINA Translation API Key")
+  private static let apiKeyAccount = "language-learning"
   private static let enabledKey = "ll.enabled"
-  private static let popupFontScaleKey = "ll.popupFontScale"
   private static let chatGPTModelKey = "ll.chatgptModel"
 
   private static let registerDefaults: Void = {
@@ -26,9 +27,7 @@ enum LearningPreferences {
       engineKey: "free",
       apiBaseURLKey: "https://api.openai.com/v1",
       modelKey: "gpt-4o-mini",
-      apiKeyKey: "",
       enabledKey: false,
-      popupFontScaleKey: 1.0,
       chatGPTModelKey: "gpt-6.2-sol"
     ])
   }()
@@ -49,7 +48,7 @@ enum LearningPreferences {
     set { _ = registerDefaults; UserDefaults.standard.set(newValue, forKey: targetLanguageKey) }
   }
 
-  /// "free" or "ai".
+  /// "free", "ai", or "chatgpt".
   static var engine: String {
     get { _ = registerDefaults; return UserDefaults.standard.string(forKey: engineKey) ?? "free" }
     set { _ = registerDefaults; UserDefaults.standard.set(newValue, forKey: engineKey) }
@@ -67,11 +66,23 @@ enum LearningPreferences {
   }
 
   static var apiKey: String {
-    get { _ = registerDefaults; return UserDefaults.standard.string(forKey: apiKeyKey) ?? "" }
-    set { _ = registerDefaults; UserDefaults.standard.set(newValue, forKey: apiKeyKey) }
+    if let legacyKey = UserDefaults.standard.string(forKey: apiKeyKey), !legacyKey.isEmpty {
+      try? saveAPIKey(legacyKey)
+      return legacyKey
+    }
+    return (try? KeychainAccess.read(username: apiKeyAccount, forService: apiKeyService).password) ?? ""
   }
 
-  /// Model used with the ChatGPT account (Codex backend), e.g. "gpt-6-luna".
+  static func saveAPIKey(_ key: String) throws {
+    if key.isEmpty {
+      try KeychainAccess.delete(username: apiKeyAccount, forService: apiKeyService)
+    } else {
+      try KeychainAccess.write(username: apiKeyAccount, password: key, forService: apiKeyService)
+    }
+    UserDefaults.standard.removeObject(forKey: apiKeyKey)
+  }
+
+  /// Model used with the ChatGPT account.
   static var chatGPTModel: String {
     get { _ = registerDefaults; return UserDefaults.standard.string(forKey: chatGPTModelKey) ?? "gpt-6.2-sol" }
     set { _ = registerDefaults; UserDefaults.standard.set(newValue, forKey: chatGPTModelKey) }
@@ -139,7 +150,7 @@ struct LearningEntry: Codable, Identifiable, Equatable {
   /// Playback position in seconds.
   var timestamp: Double
   var createdAt: Date
-  /// "free" or "ai".
+  /// "free", "ai", or "chatgpt".
   var provider: String?
 
   init(word: String, normalizedWord: String, sentence: String, timestamp: Double) {
@@ -184,12 +195,11 @@ struct LearningSession: Codable {
 
 enum LearningTime {
   static func format(_ seconds: Double) -> String {
-    guard seconds.isFinite, seconds >= 0 else { return "00:00:00" }
-    let total = Int(seconds.rounded(.down))
+    guard seconds >= 0, let total = Int(exactly: seconds.rounded(.down)) else { return "00:00:00" }
     let h = total / 3600
     let m = (total % 3600) / 60
     let s = total % 60
-    return String(format: "%02d:%02d:%02d", h, m, s)
+    return String(format: "%02ld:%02ld:%02ld", h, m, s)
   }
 }
 

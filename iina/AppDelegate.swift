@@ -190,7 +190,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
   }
 
   // MARK: - SPUUpdaterDelegate
-  @objc private(set) lazy var updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self,
+  var usesLocalDolbyVisionRenderer: Bool {
+    Bundle.main.object(forInfoDictionaryKey: "IINALocalDolbyVisionRenderer") as? Bool == true
+  }
+
+  @objc private(set) lazy var updaterController = SPUStandardUpdaterController(startingUpdater: !usesLocalDolbyVisionRenderer, updaterDelegate: self,
                                                                                userDriverDelegate: nil)
 
   func feedURLString(for updater: SPUUpdater) -> String? {
@@ -371,7 +375,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     }
 
     // see https://sparkle-project.org/documentation/api-reference/Classes/SPUUpdater.html#/c:objc(cs)SPUUpdater(im)clearFeedURLFromUserDefaults
-    updaterController.updater.clearFeedURLFromUserDefaults()
+    if !usesLocalDolbyVisionRenderer {
+      updaterController.updater.clearFeedURLFromUserDefaults()
+    }
 
     // show alpha in color panels
     NSColorPanel.shared.showsAlpha = true
