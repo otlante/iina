@@ -155,6 +155,8 @@ extension Notification.Name {
   static let iinaSubPositionChanged = Notification.Name("iinaSubPositionChanged")
   static let iinaSubDelayChanged = Notification.Name("iinaSubDelayChanged")
   static let iinaSubVisibilityChanged = Notification.Name("iinaSubVisibilityChanged")
+  static let iinaSubTextChanged = Notification.Name("iinaSubTextChanged")
+  static let iinaLearningSessionUpdated = Notification.Name("iinaLearningSessionUpdated")
 
   static let iinaKeyBindingInputChanged = Notification.Name("IINAKeyBindingInputChanged")
   static let iinaFileLoaded = Notification.Name("IINAFileLoaded")

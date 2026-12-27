@@ -14,6 +14,28 @@ extension MainWindowController {
     sidebars.show(tab: "playlist")
   }
 
+  // MARK: - Language learning
+
+  @objc func menuToggleLearningMode(_ sender: NSMenuItem) {
+    languageLearning.toggle()
+  }
+
+  @objc func menuShowLearningWords(_ sender: NSMenuItem) {
+    languageLearning.showSavedWordsWindow()
+  }
+
+  @objc func menuExportLearningMarkdown(_ sender: NSMenuItem) {
+    languageLearning.exportMarkdown()
+  }
+
+  @objc func menuExportLearningJSON(_ sender: NSMenuItem) {
+    languageLearning.exportJSON()
+  }
+
+  @objc func menuClearLearningWords(_ sender: NSMenuItem) {
+    languageLearning.clearSavedWords()
+  }
+
   @objc func menuShowChaptersPanel(_ sender: NSMenuItem) {
     sidebars.show(tab: "chapters")
   }

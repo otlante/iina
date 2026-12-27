@@ -1,0 +1,399 @@
+//
+//  LearningSessionWindowController.swift
+//  iina
+//
+//  Window listing all saved words for the current video with translations and context.
+//
+
+import Cocoa
+
+final class LearningSessionWindowController: NSWindowController, NSWindowDelegate {
+
+  private var currentPath: String?
+
+  private let titleLabel = NSTextField(labelWithString: "Сохранённые слова")
+  private let subtitleLabel = NSTextField(labelWithString: "")
+  private let scrollView = NSScrollView()
+  private let documentView = FlippedView()
+  private let cardsStack = NSStackView()
+  private let exportMarkdownButton = NSButton(title: "Экспорт в Markdown", target: nil, action: nil)
+  private let exportJSONButton = NSButton(title: "Экспорт в JSON", target: nil, action: nil)
+  private let clearButton = NSButton(title: "Очистить", target: nil, action: nil)
+
+  init() {
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 640),
+                          styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                          backing: .buffered, defer: false)
+    window.title = "Сохранённые слова"
+    window.minSize = NSSize(width: 620, height: 380)
+    window.setFrameAutosaveName("LearningSessionWindow")
+    window.center()
+    super.init(window: window)
+    window.delegate = self
+    setupUI()
+    NotificationCenter.default.addObserver(self, selector: #selector(sessionUpdated(_:)),
+                                           name: .iinaLearningSessionUpdated, object: nil)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  private func setupUI() {
+    guard let contentView = window?.contentView else { return }
+
+    titleLabel.font = .systemFont(ofSize: 20, weight: .bold)
+    titleLabel.lineBreakMode = .byTruncatingTail
+    subtitleLabel.font = .systemFont(ofSize: 12, weight: .regular)
+    subtitleLabel.textColor = .secondaryLabelColor
+
+    let headerStack = NSStackView(views: [titleLabel, subtitleLabel])
+    headerStack.orientation = .vertical
+    headerStack.alignment = .leading
+    headerStack.spacing = 2
+    headerStack.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(headerStack)
+
+    scrollView.translatesAutoresizingMaskIntoConstraints = false
+    scrollView.contentView = FlippedClipView()
+    scrollView.hasVerticalScroller = true
+    scrollView.hasHorizontalScroller = false
+    scrollView.autohidesScrollers = true
+    scrollView.drawsBackground = false
+    scrollView.borderType = .noBorder
+    scrollView.contentView.drawsBackground = false
+    contentView.addSubview(scrollView)
+
+    documentView.translatesAutoresizingMaskIntoConstraints = true
+    documentView.autoresizingMask = []
+    scrollView.documentView = documentView
+    scrollView.contentView.postsBoundsChangedNotifications = false
+
+    cardsStack.orientation = .vertical
+    cardsStack.alignment = .leading
+    cardsStack.spacing = 10
+    cardsStack.translatesAutoresizingMaskIntoConstraints = false
+    documentView.addSubview(cardsStack)
+
+    NSLayoutConstraint.activate([
+      headerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
+      headerStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
+      headerStack.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -18),
+
+      scrollView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 10),
+      scrollView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      scrollView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+
+      cardsStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 6),
+      cardsStack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 16),
+      cardsStack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -16),
+      cardsStack.bottomAnchor.constraint(lessThanOrEqualTo: documentView.bottomAnchor, constant: -12)
+    ])
+
+    [exportMarkdownButton, exportJSONButton, clearButton].forEach {
+      $0.bezelStyle = .rounded
+      $0.translatesAutoresizingMaskIntoConstraints = false
+      $0.target = self
+      contentView.addSubview($0)
+    }
+    exportMarkdownButton.action = #selector(exportMarkdown(_:))
+    exportJSONButton.action = #selector(exportJSON(_:))
+    clearButton.action = #selector(clearWords(_:))
+    clearButton.contentTintColor = .systemRed
+
+    NSLayoutConstraint.activate([
+      exportMarkdownButton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
+      exportMarkdownButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14),
+      exportJSONButton.leadingAnchor.constraint(equalTo: exportMarkdownButton.trailingAnchor, constant: 8),
+      exportJSONButton.centerYAnchor.constraint(equalTo: exportMarkdownButton.centerYAnchor),
+      clearButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -18),
+      clearButton.centerYAnchor.constraint(equalTo: exportMarkdownButton.centerYAnchor),
+      exportMarkdownButton.topAnchor.constraint(greaterThanOrEqualTo: scrollView.bottomAnchor, constant: 10),
+      scrollView.bottomAnchor.constraint(equalTo: exportMarkdownButton.topAnchor, constant: -12)
+    ])
+  }
+
+  // MARK: - Data
+
+  func show(forPath path: String) {
+    currentPath = path
+    showWindow(nil)
+    window?.makeKeyAndOrderFront(nil)
+    window?.layoutIfNeeded()
+    scrollView.layoutSubtreeIfNeeded()
+    reloadUI()
+  }
+
+  private func session() -> LearningSession? {
+    guard let path = currentPath else { return nil }
+    let fallbackTitle: String
+    if let url = URL(string: path), !url.isFileURL {
+      fallbackTitle = url.lastPathComponent
+    } else {
+      fallbackTitle = URL(fileURLWithPath: path).lastPathComponent
+    }
+    return LearningStore.shared.session(forPath: path, title: fallbackTitle)
+  }
+
+  private func reloadUI() {
+    cardsStack.arrangedSubviews.forEach { view in
+      cardsStack.removeArrangedSubview(view)
+      view.removeFromSuperview()
+    }
+
+    let visibleWidth = max(320, scrollView.contentSize.width > 0 ? scrollView.contentSize.width : ((window?.contentView?.bounds.width ?? 860)))
+    let visibleHeight = scrollerHeight()
+    documentView.frame = NSRect(x: 0, y: 0, width: visibleWidth, height: visibleHeight)
+
+    defer {
+      window?.layoutIfNeeded()
+      cardsStack.layoutSubtreeIfNeeded()
+      let neededHeight = cardsStack.fittingSize.height + 18
+      documentView.frame = NSRect(x: 0, y: 0, width: visibleWidth, height: max(visibleHeight, neededHeight))
+      scrollView.contentView.scroll(to: NSPoint(x: 0, y: 0))
+      scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    guard let session = session() else {
+      titleLabel.stringValue = "Сохранённые слова"
+      subtitleLabel.stringValue = ""
+      return
+    }
+
+    titleLabel.stringValue = session.videoTitle
+    let sorted = session.entries.sorted { $0.timestamp < $1.timestamp }
+    subtitleLabel.stringValue = sorted.isEmpty
+      ? "Слов пока нет"
+      : "Слов: \(sorted.count)  ·  \(session.videoPath)"
+
+    exportMarkdownButton.isEnabled = !sorted.isEmpty
+    exportJSONButton.isEnabled = !sorted.isEmpty
+    clearButton.isEnabled = !sorted.isEmpty
+
+    if sorted.isEmpty {
+      let empty = NSTextField(wrappingLabelWithString: "Пока нет сохранённых слов.\n\nВключите «Режим изучения языка» в меню «Изучение языка», затем нажимайте на слова в субтитрах — они появятся здесь вместе с переводом и предложением-контекстом.")
+      empty.font = .systemFont(ofSize: 13)
+      empty.textColor = .secondaryLabelColor
+      empty.alignment = .center
+      empty.translatesAutoresizingMaskIntoConstraints = false
+      let container = NSView()
+      container.translatesAutoresizingMaskIntoConstraints = false
+      container.addSubview(empty)
+      NSLayoutConstraint.activate([
+        empty.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+        empty.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+        empty.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+        container.heightAnchor.constraint(equalToConstant: 180),
+        container.widthAnchor.constraint(equalTo: cardsStack.widthAnchor)
+      ])
+      cardsStack.addArrangedSubview(container)
+      return
+    }
+
+    let width = max(320, visibleWidth - 32)
+    for (index, entry) in sorted.enumerated() {
+      let card = LearningEntryCardView(entry: entry, index: index + 1, contentWidth: width)
+      card.translatesAutoresizingMaskIntoConstraints = false
+      cardsStack.addArrangedSubview(card)
+      card.widthAnchor.constraint(equalTo: cardsStack.widthAnchor).isActive = true
+    }
+  }
+
+  @objc private func sessionUpdated(_ notification: Notification) {
+    guard let session = notification.object as? LearningSession, session.videoPath == currentPath else { return }
+    reloadUI()
+  }
+
+  private func scrollerHeight() -> CGFloat {
+    let height = scrollView.contentSize.height
+    return height > 60 ? height : 420
+  }
+
+  func windowDidResize(_ notification: Notification) {
+    reloadUI()
+  }
+
+  // MARK: - Actions
+
+  @objc private func exportMarkdown(_ sender: Any?) {
+    guard let session = session() else { return }
+    Utility.quickSavePanel(title: "Экспорт в Markdown",
+                           filename: LearningExporter.suggestedFilename(for: session, ext: "md"),
+                           types: ["md"], sheetWindow: window) { [weak self] url in
+      do {
+        try LearningExporter.markdown(for: session).write(to: url, atomically: true, encoding: .utf8)
+      } catch {
+        self?.presentError(title: "Не удалось сохранить файл", message: error.localizedDescription)
+      }
+    }
+  }
+
+  @objc private func exportJSON(_ sender: Any?) {
+    guard let session = session() else { return }
+    Utility.quickSavePanel(title: "Экспорт в JSON",
+                           filename: LearningExporter.suggestedFilename(for: session, ext: "json"),
+                           types: ["json"], sheetWindow: window) { [weak self] url in
+      do {
+        try LearningExporter.jsonData(for: session).write(to: url, options: .atomic)
+      } catch {
+        self?.presentError(title: "Не удалось сохранить файл", message: error.localizedDescription)
+      }
+    }
+  }
+
+  @objc private func clearWords(_ sender: Any?) {
+    guard let path = currentPath else { return }
+    let alert = NSAlert()
+    alert.messageText = "Очистить сохранённые слова?"
+    alert.informativeText = "Все сохранённые слова для этого видео будут удалены."
+    alert.alertStyle = .warning
+    alert.addButton(withTitle: "Очистить")
+    alert.addButton(withTitle: "Отмена")
+    let handler: (NSApplication.ModalResponse) -> Void = { response in
+      guard response == .alertFirstButtonReturn else { return }
+      LearningStore.shared.clear(path: path)
+    }
+    if let window = window {
+      alert.beginSheetModal(for: window, completionHandler: handler)
+    } else {
+      handler(alert.runModal())
+    }
+  }
+
+  private func presentError(title: String, message: String) {
+    let alert = NSAlert()
+    alert.messageText = title
+    alert.informativeText = message
+    alert.alertStyle = .warning
+    alert.addButton(withTitle: "OK")
+    if let window = window {
+      alert.beginSheetModal(for: window, completionHandler: nil)
+    } else {
+      alert.runModal()
+    }
+  }
+}
+
+// MARK: - Flipped clip view
+
+private final class FlippedClipView: NSClipView {
+  override var isFlipped: Bool { true }
+}
+
+// MARK: - Entry card
+
+private final class LearningEntryCardView: NSView {
+
+  override var wantsUpdateLayer: Bool { true }
+
+  init(entry: LearningEntry, index: Int, contentWidth: CGFloat) {
+    super.init(frame: .zero)
+    wantsLayer = true
+    layer?.cornerRadius = 10
+
+    let textWidth = max(200, contentWidth - 28)
+
+    let heading = NSMutableAttributedString()
+    heading.append(NSAttributedString(string: "\(index). \(entry.word)", attributes: [
+      .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
+      .foregroundColor: NSColor.labelColor
+    ]))
+    if let phonetic = entry.phonetic, !phonetic.isEmpty {
+      heading.append(NSAttributedString(string: "  \(phonetic)", attributes: [
+        .font: NSFont.systemFont(ofSize: 12, weight: .regular),
+        .foregroundColor: NSColor.secondaryLabelColor
+      ]))
+    }
+    let translationText = (entry.translation?.isEmpty == false ? entry.translation! : "перевод не получен")
+    heading.append(NSAttributedString(string: "  —  \(translationText)", attributes: [
+      .font: NSFont.systemFont(ofSize: 15, weight: .medium),
+      .foregroundColor: NSColor.labelColor
+    ]))
+    let headingLabel = makeLabel(attributed: heading, width: textWidth)
+
+    var views: [NSView] = [headingLabel]
+
+    if let meaning = entry.contextualMeaning, !meaning.isEmpty {
+      let attr = NSMutableAttributedString(string: "В контексте: ", attributes: [
+        .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
+        .foregroundColor: NSColor.secondaryLabelColor
+      ])
+      attr.append(NSAttributedString(string: meaning, attributes: [
+        .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+        .foregroundColor: NSColor.labelColor
+      ]))
+      views.append(makeLabel(attributed: attr, width: textWidth))
+    }
+
+    let sentenceAttr = NSMutableAttributedString(string: "Контекст: ", attributes: [
+      .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
+      .foregroundColor: NSColor.secondaryLabelColor
+    ])
+    sentenceAttr.append(NSAttributedString(string: entry.sentence, attributes: [
+      .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+      .foregroundColor: NSColor.labelColor
+    ]))
+    views.append(makeLabel(attributed: sentenceAttr, width: textWidth))
+
+    if let contextTranslation = entry.contextTranslation, !contextTranslation.isEmpty {
+      let attr = NSMutableAttributedString(string: "Перевод предложения: ", attributes: [
+        .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
+        .foregroundColor: NSColor.secondaryLabelColor
+      ])
+      attr.append(NSAttributedString(string: contextTranslation, attributes: [
+        .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+        .foregroundColor: NSColor.secondaryLabelColor
+      ]))
+      views.append(makeLabel(attributed: attr, width: textWidth))
+    }
+
+    let metaParts: [String] = [
+      entry.formattedTimestamp,
+      entry.partOfSpeech,
+      entry.provider == "ai" ? "AI по API-ключу" : (entry.provider == "chatgpt" ? "ChatGPT" : (entry.provider == "free" ? "онлайн-переводчик" : nil))
+    ].compactMap { $0 }
+    let metaLabel = NSTextField(labelWithString: metaParts.joined(separator: "  ·  "))
+    metaLabel.font = .systemFont(ofSize: 11)
+    metaLabel.textColor = .tertiaryLabelColor
+    views.append(metaLabel)
+
+    let stack = NSStackView(views: views)
+    stack.orientation = .vertical
+    stack.alignment = .leading
+    stack.spacing = 4
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(stack)
+    NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: topAnchor, constant: 11),
+      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+      stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+      stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -11)
+    ])
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  private func makeLabel(attributed: NSAttributedString, width: CGFloat) -> NSTextField {
+    let label = NSTextField(labelWithAttributedString: attributed)
+    label.isSelectable = true
+    label.maximumNumberOfLines = 0
+    label.lineBreakMode = .byWordWrapping
+    label.preferredMaxLayoutWidth = width
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return label
+  }
+
+  override func updateLayer() {
+    super.updateLayer()
+    layer?.cornerRadius = 10
+    layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.65).cgColor
+    layer?.borderWidth = 1
+    layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.5).cgColor
+  }
+}

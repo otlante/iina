@@ -114,6 +114,7 @@ class MainWindowController: PlayerWindowController {
   var isDragging: Bool = false
 
   lazy var liveText = LiveTextController(mainWindow: self)
+  lazy var languageLearning = LanguageLearningController(mainWindow: self)
   lazy var interactiveMode = InteractiveModeController(mainWindow: self)
   var pipStatus = PIPStatus.notInPIP
   var isVideoLoaded: Bool = false
@@ -577,6 +578,7 @@ class MainWindowController: PlayerWindowController {
 
     addVideoViewToWindow()
     player.initVideo()
+    languageLearning.setup()
     videoView.postsFrameChangedNotifications = true
 
     oscFloatingView.setupConstraints()

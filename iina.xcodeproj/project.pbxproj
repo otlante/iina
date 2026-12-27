@@ -355,6 +355,13 @@
 		E3FC31461FE1501E00B9B86F /* PowerSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FC31451FE1501E00B9B86F /* PowerSource.swift */; };
 		E3FEC1332A30400F00CFD845 /* PluginInputManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FEC1322A30400F00CFD845 /* PluginInputManager.swift */; };
 		E3FF5AC02938582F0019CE45 /* JavascriptDevTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FF5ABF2938582F0019CE45 /* JavascriptDevTool.swift */; };
+		28953B9B99766A47A63F1BDC /* LearningModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89DE63E7887A287A4E079C8A /* LearningModels.swift */; };
+		18CC1047F80A66827EDCE4EF /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000A5EFB502819F313C88868 /* TranslationService.swift */; };
+		D6D351CF2DFA883B68598D79 /* LearningOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FCCE64854F5B51F5F1DEEB8 /* LearningOverlayView.swift */; };
+		B001F06A9A689AE2A7727F7B /* LanguageLearningController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54B284E93E89985A764645C1 /* LanguageLearningController.swift */; };
+		DA867619066E04DF9324835D /* LearningSessionWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2909BADE100DDFB916E153 /* LearningSessionWindowController.swift */; };
+		B2FC76C78D768B7FA99BFFBF /* LearningSettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A81D823245C1738C597BBD1 /* LearningSettingsWindowController.swift */; };
+		FE63F7B65FF2CDABBE7A4AD2 /* ChatGPTAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C23C83EF5D62F98692AEFD6 /* ChatGPTAuth.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1091,6 +1098,13 @@
 		FB011A0421F8C04200477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/Localizable.strings; sourceTree = "<group>"; };
 		FB011A0621F8C04200477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/FilterPresets.strings; sourceTree = "<group>"; };
 		FB011A0721F8C04200477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/KeyBinding.strings; sourceTree = "<group>"; };
+		89DE63E7887A287A4E079C8A /* LearningModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningModels.swift; sourceTree = "<group>"; };
+		000A5EFB502819F313C88868 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
+		8FCCE64854F5B51F5F1DEEB8 /* LearningOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningOverlayView.swift; sourceTree = "<group>"; };
+		54B284E93E89985A764645C1 /* LanguageLearningController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageLearningController.swift; sourceTree = "<group>"; };
+		FE2909BADE100DDFB916E153 /* LearningSessionWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningSessionWindowController.swift; sourceTree = "<group>"; };
+		8A81D823245C1738C597BBD1 /* LearningSettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningSettingsWindowController.swift; sourceTree = "<group>"; };
+		3C23C83EF5D62F98692AEFD6 /* ChatGPTAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTAuth.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1634,6 +1648,7 @@
 				E3CAD4AD2146DB23000B373A /* Javascript */,
 				84A0BAA61D2FAF8400BC8DA1 /* Utils */,
 				518DB7002FA6A1480024F0B0 /* Scripts */,
+				957C783C3FAA4F49BDD0EF62 /* LanguageLearning */,
 			);
 			indentWidth = 2;
 			path = iina;
@@ -1823,6 +1838,20 @@
 				E3DE8DCC1FD8166A0021921C /* main.swift */,
 			);
 			path = "iina-cli";
+			sourceTree = "<group>";
+		};
+		957C783C3FAA4F49BDD0EF62 /* LanguageLearning */ = {
+			isa = PBXGroup;
+			children = (
+				89DE63E7887A287A4E079C8A /* LearningModels.swift */,
+				000A5EFB502819F313C88868 /* TranslationService.swift */,
+				8FCCE64854F5B51F5F1DEEB8 /* LearningOverlayView.swift */,
+				54B284E93E89985A764645C1 /* LanguageLearningController.swift */,
+				FE2909BADE100DDFB916E153 /* LearningSessionWindowController.swift */,
+				8A81D823245C1738C597BBD1 /* LearningSettingsWindowController.swift */,
+				3C23C83EF5D62F98692AEFD6 /* ChatGPTAuth.swift */,
+			);
+			path = LanguageLearning;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -2238,6 +2267,13 @@
 				E318D90F2FE5C8690025DBC5 /* SidebarPlaylistPane.swift in Sources */,
 				8487BEC31D76A1AF00FD17B0 /* MenuController.swift in Sources */,
 				202C3508340B5B63C857FC99 /* MainMenuBuilder.swift in Sources */,
+				FE63F7B65FF2CDABBE7A4AD2 /* ChatGPTAuth.swift in Sources */,
+				28953B9B99766A47A63F1BDC /* LearningModels.swift in Sources */,
+				18CC1047F80A66827EDCE4EF /* TranslationService.swift in Sources */,
+				D6D351CF2DFA883B68598D79 /* LearningOverlayView.swift in Sources */,
+				B001F06A9A689AE2A7727F7B /* LanguageLearningController.swift in Sources */,
+				DA867619066E04DF9324835D /* LearningSessionWindowController.swift in Sources */,
+				B2FC76C78D768B7FA99BFFBF /* LearningSettingsWindowController.swift in Sources */,
 				8450403D1E0A9EE20079C194 /* InspectorWindowController.swift in Sources */,
 				519CCABD2BFFAEF10079DCAF /* HardwareDecodeCapabilities.swift in Sources */,
 				E38BA1C0253E54F2000B551D /* JavascriptAPIGlobal.swift in Sources */,

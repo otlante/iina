@@ -441,6 +441,15 @@
 "mainmenu.subtitles.reset_subtitle_delay" = "Reset Subtitle Delay";
 "mainmenu.subtitles.font" = "Font…";
 
+// Main Menu: Language Learning
+"mainmenu.language" = "Изучение языка";
+"mainmenu.language.toggle_learning_mode" = "Режим изучения языка";
+"mainmenu.language.show_saved_words" = "Сохранённые слова…";
+"mainmenu.language.export_markdown" = "Экспортировать в Markdown…";
+"mainmenu.language.export_json" = "Экспортировать в JSON…";
+"mainmenu.language.settings" = "Настройки перевода…";
+"mainmenu.language.clear_saved_words" = "Очистить слова для этого видео";
+
 // Main Menu: Plugin
 "mainmenu.plugin" = "Plugin";
 

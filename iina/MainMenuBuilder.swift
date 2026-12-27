@@ -27,6 +27,7 @@ struct MainMenuBuilder {
       videoMenu()
       audioMenu()
       subtitlesMenu()
+      languageMenu()
       pluginMenu()
       windowMenu()
       helpMenu()
@@ -693,6 +694,27 @@ struct MainMenuBuilder {
 
       item("subtitles.font",
            #selector(MainMenuActionHandler.menuSubFont(_:)))
+    }
+  }
+
+  private func languageMenu() -> MenuWrapper {
+    menu("language") {
+      item("language.toggle_learning_mode",
+           #selector(MainWindowController.menuToggleLearningMode(_:)))
+        .checked { activePlayer.mainWindow.languageLearning.isEnabled }
+      separator()
+      item("language.show_saved_words",
+           #selector(MainWindowController.menuShowLearningWords(_:)))
+      item("language.export_markdown",
+           #selector(MainWindowController.menuExportLearningMarkdown(_:)))
+      item("language.export_json",
+           #selector(MainWindowController.menuExportLearningJSON(_:)))
+      separator()
+      item("language.settings",
+           #selector(AppDelegate.showLearningSettings(_:)),
+           target: appDelegate)
+      item("language.clear_saved_words",
+           #selector(MainWindowController.menuClearLearningWords(_:)))
     }
   }
 

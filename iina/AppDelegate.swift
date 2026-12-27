@@ -76,6 +76,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
   lazy var fontPicker: FontPickerWindowController = FontPickerWindowController()
   lazy var inspector: InspectorWindowController = InspectorWindowController()
   lazy var historyWindow: HistoryWindowController = HistoryWindowController()
+  lazy var learningWordsWindow: LearningSessionWindowController = LearningSessionWindowController()
+  lazy var learningSettingsWindow: LearningSettingsWindowController = LearningSettingsWindowController()
   lazy var guideWindow: GuideWindowController = GuideWindowController()
   lazy var logWindow: LogWindowController = LogWindowController()
 
@@ -362,6 +364,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
   func applicationDidFinishLaunching(_ aNotification: Notification) {
     Logger.log("App launched")
+    LearningPreferences.registerDefaultsIfNeeded()
 
     if !isReady {
       getReady()
@@ -1001,6 +1004,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
   @IBAction func showHistoryWindow(_ sender: AnyObject) {
     historyWindow.showWindow(self)
+  }
+
+  @IBAction func showLearningSettings(_ sender: AnyObject) {
+    learningSettingsWindow.showWindow(self)
+    learningSettingsWindow.window?.makeKeyAndOrderFront(sender)
+  }
+
+  func showLearningWordsWindow(forPath path: String) {
+    learningWordsWindow.show(forPath: path)
   }
 
   @IBAction func showLogWindow(_ sender: AnyObject) {

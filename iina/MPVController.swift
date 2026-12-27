@@ -145,6 +145,7 @@ class MPVController: NSObject {
     MPVOption.Subtitles.subPos: MPV_FORMAT_DOUBLE,
     MPVOption.Subtitles.subScale: MPV_FORMAT_DOUBLE,
     MPVOption.Subtitles.subVisibility: MPV_FORMAT_FLAG,
+    MPVProperty.subText: MPV_FORMAT_STRING,
     MPVOption.Equalizer.contrast: MPV_FORMAT_INT64,
     MPVOption.Equalizer.brightness: MPV_FORMAT_INT64,
     MPVOption.Equalizer.gamma: MPV_FORMAT_INT64,
@@ -1380,6 +1381,11 @@ class MPVController: NSObject {
         player.sendOSD(.audioDelay(data))
         player.postNotification(.iinaAudioDelayChanged)
       }
+
+    case MPVProperty.subText:
+      guard let data = property.data else { break }
+      let text = String(cString: data.assumingMemoryBound(to: UnsafePointer<CChar>.self).pointee)
+      DispatchQueue.main.async { self.player.subTextChanged(text) }
 
     case MPVOption.Subtitles.subVisibility:
       if let visible = UnsafePointer<Bool>(OpaquePointer(property.data))?.pointee {

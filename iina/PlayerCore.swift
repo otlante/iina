@@ -217,6 +217,9 @@ class PlayerCore: NSObject {
 
   var mpv: MPVController!
 
+  /// Plain text of the currently displayed subtitle cue (observed from mpv `sub-text`).
+  var currentSubtitleText: String = ""
+
   var receivedEndFileWhileLoading: Bool = false
 
   var plugins: [JavascriptPluginInstance] = []
@@ -2091,6 +2094,7 @@ class PlayerCore: NSObject {
   func fileStarted(path: String) {
     guard info.state.active else { return }
     log("File started")
+    currentSubtitleText = ""
 
     Task { @MainActor in
       mainWindow.liveText.clearAnalysis()
@@ -2568,6 +2572,13 @@ class PlayerCore: NSObject {
     if isInMiniPlayer {
       miniPlayer.refreshArtworkVisibility()
     }
+  }
+
+  func subTextChanged(_ text: String) {
+    guard info.state.active else { return }
+    guard currentSubtitleText != text else { return }
+    currentSubtitleText = text
+    postNotification(.iinaSubTextChanged)
   }
 
   func trackListChanged() {
