@@ -80,7 +80,20 @@ xcodebuild -project iina.xcodeproj -scheme iina -configuration Release -arch arm
   CODE_SIGN_ENTITLEMENTS="" build
 bash other/bundle_dolby_vision_renderer.sh \
   build/Build/Products/Release/IINA.app \
-  /opt/homebrew/opt/mpv/lib/libmpv.2.dylib
+  /path/to/mpv/build/libmpv.2.dylib
 ```
+
+Build the renderer from mpv commit `5338090dfa2481ae6097ec998b514516c5bd3f7c` with the Homebrew mpv dependencies and the [macOS subtitle upload patch](other/mpv-macos-subtitle-upload.patch). From the root of the mpv checkout, with `IINA_SOURCE` pointing to this fork:
+
+```bash
+git apply "$IINA_SOURCE/other/mpv-macos-subtitle-upload.patch"
+PKG_CONFIG_PATH="/opt/homebrew/opt/libarchive/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+  meson setup build --prefix=/opt/homebrew -Dbuildtype=release -Dbuild-date=false \
+  -Dlibmpv=true -Djavascript=enabled -Dlua=luajit -Dlibarchive=enabled \
+  -Duchardet=enabled -Dvulkan=enabled -Dmanpage-build=disabled -Dhtml-build=disabled
+ninja -C build libmpv.2.dylib
+```
+
+The patch uses synchronous subtitle texture uploads on macOS OpenGL to prevent stale or corrupted glyphs. Video decoding and Dolby Vision rendering still use the same GPU Next path.
 
 The script packages the renderer into the app and applies a local ad hoc signature. Sparkle is disabled in this build so future upstream updates cannot replace the renderer or the learning mode. Rebuild the fork and run the packaging script again to update it.

@@ -1,0 +1,25 @@
+diff --git a/video/out/gpu_next/video.c b/video/out/gpu_next/video.c
+index 68e2defa29..12622a9881 100644
+--- a/video/out/gpu_next/video.c
++++ b/video/out/gpu_next/video.c
+@@ -22,4 +22,7 @@
+
+ #include <libplacebo/colorspace.h>
++#ifdef __APPLE__
++#include <libplacebo/opengl.h>
++#endif
+ #include <libplacebo/options.h>
+ #include <libplacebo/renderer.h>
+@@ -413,6 +416,11 @@ static bool upload_overlay_tex(struct mppl_video *p, struct osd_entry *entry,
+         .ptr        = item->packed->planes[0],
+     };
++    bool async_upload = p->gpu->limits.callbacks;
++#ifdef __APPLE__
++    // macOS OpenGL can display stale subtitle atlas data after asynchronous uploads.
++    async_upload = async_upload && !pl_opengl_get(p->gpu);
++#endif
+     // Keep the image alive until it's fully read.
+-    if (p->gpu->limits.callbacks) {
++    if (async_upload) {
+         upload_params.callback = talloc_free;
+         upload_params.priv = mp_image_new_ref(item->packed);
